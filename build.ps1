@@ -1,4 +1,4 @@
-# build.ps1 — produce ReSprytile.zip from the current working tree.
+# build.ps1 - produce ReSprytile.zip from the current working tree.
 #
 # Usage:
 #   .\build.ps1            # build the zip
@@ -47,7 +47,7 @@ $sizeKB = [math]::Round((Get-Item $zipPath).Length / 1KB, 1)
 if ($Validate) {
     $blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
     if (-not (Test-Path $blender)) {
-        Write-Warning "Blender not found at $blender — skipping validation."
+        Write-Warning "Blender not found at $blender - skipping validation."
         return
     }
     "---"

@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 
-# Identifier — lowercase, underscores only, must be globally unique on the Extensions Platform.
+# Identifier - lowercase, underscores only, must be globally unique on the Extensions Platform.
 id = "resprytile"
 version = "1.0.4"
 name = "ReSprytile"
@@ -29,7 +29,13 @@ tags = ["3D View", "Mesh", "Paint", "UV"]
 
 # Vendored Python dependency: RxPY (reactive extensions) lives in ./rx/ as a code subpackage.
 # It is used by sprytile_modal.py to fan out tool events to ToolBuild/ToolPaint/ToolFill
-# subscribers. Pure Python, no native bindings — included directly rather than via a wheel.
+# subscribers. Pure Python, no native bindings - included directly rather than via a wheel.
+
+# Capabilities the addon may use. The marketplace rejects undeclared network access.
+# addon_updater_ops uses urllib.request to check GitHub for new releases; default
+# preference `auto_check_update` is False, so no traffic happens until the user opts in.
+[permissions]
+network = "Optional opt-in check for new addon releases on GitHub"
 
 # Files to exclude when Blender builds the extension archive.
 [build]
