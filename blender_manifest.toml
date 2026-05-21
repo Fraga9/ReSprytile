@@ -1,0 +1,48 @@
+schema_version = "1.0.0"
+
+# Identifier — lowercase, underscores only, must be globally unique on the Extensions Platform.
+id = "resprytile"
+version = "1.0.4"
+name = "ReSprytile"
+tagline = "Tile-based low-spec scene editor with paint and build tools"
+maintainer = "Fraga9 <https://github.com/Fraga9>"
+type = "add-on"
+
+website = "https://github.com/Fraga9/ReSprytile"
+
+# Minimum supported Blender. Extensions Platform requires 4.2+.
+# Tested on 5.1 (target of this port); legacy bl_info in __init__.py covers pre-4.2 installs.
+blender_version_min = "4.2.0"
+
+# SPDX license expression. Matches the GPL-2.0-or-later headers in addon_updater_ops.py
+# and the original Sprytile codebase.
+license = ["SPDX:GPL-2.0-or-later"]
+
+copyright = [
+  "2017 Jeiel Aranal",
+  "2025 ionthedev / Sprytile contributors",
+  "2026 Fraga9 (Blender 5 port)",
+]
+
+# Categorisation in the Extensions catalog. Up to 4 tags from the add-on tag list.
+tags = ["3D View", "Mesh", "Paint", "UV"]
+
+# Vendored Python dependency: RxPY (reactive extensions) lives in ./rx/ as a code subpackage.
+# It is used by sprytile_modal.py to fan out tool events to ToolBuild/ToolPaint/ToolFill
+# subscribers. Pure Python, no native bindings — included directly rather than via a wheel.
+
+# Files to exclude when Blender builds the extension archive.
+[build]
+paths_exclude_pattern = [
+  "/.git/",
+  "/.gitignore",
+  "/.gitattributes",
+  "__pycache__/",
+  "*.pyc",
+  "/memory/",
+  "/ReSprytile.zip",
+  "/build.ps1",
+  "/references.txt",
+  "/CodeOfConduct.md",
+  "/contributing.md",
+]

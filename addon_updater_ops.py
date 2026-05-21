@@ -21,9 +21,13 @@ from bpy.app.handlers import persistent
 import os
 
 # updater import, import safely
-# Prevents popups for users with invalid python installs e.g. missing libraries
+# Prevents popups for users with invalid python installs e.g. missing libraries.
+# Use absolute import: this module is sometimes loaded as a top-level module (no parent
+# package) because sprytile_utils does `import addon_updater_ops`, which trips the
+# original relative `from .addon_updater import ...`. The addon adds its own root to
+# sys.path in __init__.py, so the absolute name resolves either way.
 try:
-    from .addon_updater import Updater as updater
+    from addon_updater import Updater as updater
 except Exception as e:
     print("ERROR INITIALIZING UPDATER")
     print(str(e))

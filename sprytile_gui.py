@@ -40,7 +40,15 @@ void main()
     frag_color = o_color;
 }
 ''')
-flat_shader = gpu.shader.create_from_info(flat_shader_info)
+
+# Shaders need a GPU context, which doesn't exist when Blender runs in --background
+# mode (e.g. during `blender --command extension validate`). Stay loadable in that
+# environment by tolerating SystemError; viewport rendering never runs in background
+# mode so the None values are never dereferenced.
+try:
+    flat_shader = gpu.shader.create_from_info(flat_shader_info)
+except SystemError:
+    flat_shader = None
 
 # Image shader
 image_shader_info = gpu.types.GPUShaderCreateInfo()
@@ -72,7 +80,10 @@ void main()
     frag_color = pow(col, vec4(u_correct));
 }
 ''')
-image_shader = gpu.shader.create_from_info(image_shader_info)
+try:
+    image_shader = gpu.shader.create_from_info(image_shader_info)
+except SystemError:
+    image_shader = None
 
 
 
