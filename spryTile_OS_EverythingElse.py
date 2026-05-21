@@ -516,9 +516,7 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
     @staticmethod
     def setup_offscreen(self, context):
         VIEW3D_OP_SprytileGui.offscreen = VIEW3D_OP_SprytileGui.setup_gpu_offscreen(self, context)
-        if VIEW3D_OP_SprytileGui.offscreen:
-            VIEW3D_OP_SprytileGui.texture = VIEW3D_OP_SprytileGui.offscreen.color_texture
-        else:
+        if VIEW3D_OP_SprytileGui.offscreen is None:
             self.report({'ERROR'}, "Error initializing offscreen buffer. More details in the console")
             return {'CANCELLED'}
         return None
@@ -564,7 +562,9 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
 
     @staticmethod
     def clear_offscreen(self):
-        VIEW3D_OP_SprytileGui.texture = None
+        # No-op kept for call-site compatibility with exception handler in setup_gpu_offscreen.
+        # The legacy `.texture` attribute (an int OpenGL ID from bgl days) is no longer tracked.
+        pass
 
     @staticmethod
     def handler_add(self, context, region):
@@ -649,8 +649,11 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         offscreen = VIEW3D_OP_SprytileGui.offscreen
         target_img = VIEW3D_OP_SprytileGui.texture_grid
         tex_size = VIEW3D_OP_SprytileGui.tex_size
-        x = 150
-        y = 150
+        # Origin at (0,0): tileset image fills the entire offscreen so the viewport blit
+        # in draw_to_viewport doesn't show black margins. (Legacy code used (150,150) to
+        # reserve space for labels that were never wired in this port.)
+        x = 0
+        y = 0
         projection_mat = sprytile_utils.get_ortho2D_matrix(0, tex_size[0], 0, tex_size[1])
 
         offscreen.bind()
@@ -984,17 +987,21 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         # Draw work plane
         VIEW3D_OP_SprytileGui.draw_work_plane(projection_mat, grid_size, sprytile_data, cursor_loc, region, rv3d, middle_btn)
 
-        width, height = grid_size
-        pixels = width * height * array.array('f', [0.1, 0.2, 0.1, 1.0])
-        pixels = gpu.types.Buffer('FLOAT', width * height * 4, pixels)
-        texture = gpu.types.GPUTexture((width, height), format='RGBA16F', data=pixels)
-
         # Draw the preview tile
         if middle_btn is False:
             VIEW3D_OP_SprytileGui.draw_preview_tile(context, region, rv3d, projection_mat)
 
         # Calculate actual view size
         view_size = int(view_max.x - view_min.x), int(view_max.y - view_min.y)
+
+        # Blit the offscreen (rendered in draw_offscreen) to the viewport at the palette location.
+        # In Blender 5.x, GPUOffScreen exposes the underlying color texture via .texture_color
+        # (a GPUTexture). The legacy .color_texture int attribute was removed.
+        offscreen = VIEW3D_OP_SprytileGui.offscreen
+        if offscreen is not None and view_size[0] > 0 and view_size[1] > 0:
+            gpu.state.blend_set('ALPHA')
+            draw_texture_2d(offscreen.texture_color, (view_min.x, view_min.y), view_size[0], view_size[1])
+            gpu.state.blend_set('NONE')
 
         # Draw the tile select UI
         VIEW3D_OP_SprytileGui.draw_tile_select_ui(projection_mat, view_min, view_max, view_size, VIEW3D_OP_SprytileGui.tex_size,

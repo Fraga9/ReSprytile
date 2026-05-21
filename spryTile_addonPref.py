@@ -55,19 +55,11 @@ class SprytileAddonPreferences(bpy.types.AddonPreferences):
         default=True,
     )
 
-    def set_picker(self, value):
-        if "tile_picker_key" not in self.keys():
-            self["tile_picker_key"] = 1
-        if "tile_sel_move_key" not in self.keys():
-            self["tile_sel_move_key"] = 2
-        if value != self["tile_sel_move_key"]:
-            self["tile_picker_key"] = value
-
-    def get_picker(self):
-        if "tile_picker_key" not in self.keys():
-            self["tile_picker_key"] = 1
-        return self["tile_picker_key"]
-
+    # Note: previously these had set/get callbacks that enforced picker_key != sel_move_key
+    # via IDProperty storage on self. Blender 5+ removed IDProperty support on AddonPreferences
+    # (TypeError: bpy_struct.keys(): this type doesn't support IDProperties), so the constraint
+    # is dropped. Defaults differ ('Alt' vs 'Ctrl') so out-of-the-box behavior is unchanged;
+    # if the user picks the same key for both, the modal tool resolves it at use time.
     tile_picker_key: bpy.props.EnumProperty(
         items=[
             ("Alt", "Alt", "Press Alt to pick tiles", 1),
@@ -77,22 +69,7 @@ class SprytileAddonPreferences(bpy.types.AddonPreferences):
         name="Tile Picker Key",
         description="Key for using the tile picker eyedropper",
         default='Alt',
-        set=set_picker,
-        get=get_picker
     )
-
-    def set_sel_move(self, value):
-        if "tile_picker_key" not in self.keys():
-            self["tile_picker_key"] = 1
-        if "tile_sel_move_key" not in self.keys():
-            self["tile_sel_move_key"] = 2
-        if value != self["tile_picker_key"]:
-            self["tile_sel_move_key"] = value
-
-    def get_sel_move(self):
-        if "tile_sel_move_key" not in self.keys():
-            self["tile_sel_move_key"] = 1
-        return self["tile_sel_move_key"]
 
     tile_sel_move_key: bpy.props.EnumProperty(
         items=[
@@ -103,8 +80,6 @@ class SprytileAddonPreferences(bpy.types.AddonPreferences):
         name="Tile Selection Move Key",
         description="Key for moving the tile selection",
         default='Ctrl',
-        set=set_sel_move,
-        get=get_sel_move
     )
 
     # addon updater preferences
