@@ -47,17 +47,19 @@ import rna_keymap_ui
 
 class SprytileSceneSettings(bpy.types.PropertyGroup):
     def set_normal(self, value):
-        if "lock_normal" not in self.keys():
-            self["lock_normal"] = False
-
-        if self["lock_normal"] is True:
+        # Read via .get() so we don't KeyError when the IDProperty hasn't been
+        # created yet (which is the default state after Fase 5 made the
+        # corresponding getter pure — the old getter used to create the key
+        # as a side effect on first read).
+        lock_normal = self.get("lock_normal", False)
+        if lock_normal is True:
             return
-        if self["normal_mode"] == value:
-            self["lock_normal"] = not self["lock_normal"]
+        if self.get("normal_mode", 3) == value:
+            self["lock_normal"] = not lock_normal
             return
         self["normal_mode"] = value
         self["lock_normal"] = True
-        
+
         try:
             bpy.ops.sprytile.axis_update('INVOKE_REGION_WIN')
         except:
