@@ -6,3 +6,6 @@ __pycache__/
 *.iml
 sprytile_updater/
 */updater_status.json
+
+# Build artifacts
+ReSprytile.zip

@@ -1,14 +1,14 @@
 bl_info = {
     "name": "ReSprytile",
-    "author": "Jeiel Aranal | Maintained by IonTheDev, Taron686, nurjeff",
+    "author": "Jeiel Aranal | Maintained by IonTheDev, Taron686, nurjeff | Port by Fraga9",
     # Final version number must be two numerals to support x.x.00
-    "version": (1, 0, 3),
-    "blender": (4, 1, 0),
+    "version": (1, 0, 4),
+    "blender": (5, 0, 0),
     "description": "A utility for creating tile based low spec scenes with paint/map editor tools",
     "location": "View3D > UI panel > ReSprytile",
     "wiki_url": "https://docs.sprytile.xyz/quick-start/",
-    "tracker_url": "https://github.com/ionthedev/ReSprytile/issues",
-    "updater_info": "https://github.com/ionthedev/ReSprytile",
+    "tracker_url": "https://github.com/Fraga9/ReSprytile/issues",
+    "updater_info": "https://github.com/Fraga9/ReSprytile",
     "category": "Paint"
 }
 
@@ -65,9 +65,8 @@ class SprytileSceneSettings(bpy.types.PropertyGroup):
         
 
     def get_normal(self):
-        if "normal_mode" not in self.keys():
-            self["normal_mode"] = 3
-        return self["normal_mode"]
+        # Blender 4.4+ forbids writes to ID classes during draw. Use .get() instead of init-on-read.
+        return self.get("normal_mode", 3)
 
     normal_mode : EnumProperty(
         items=[
@@ -133,13 +132,10 @@ class SprytileSceneSettings(bpy.types.PropertyGroup):
                 break
 
     def get_layer(self):
-        keys = self.keys()
-        if "work_layer" not in keys:
-            self["work_layer"] = 1
-
+        work_layer = self.get("work_layer", 1)
         out_value = [False, False]
         index_value_lookup = 1, 2
-        set_idx = index_value_lookup.index(self["work_layer"])
+        set_idx = index_value_lookup.index(work_layer)
         out_value[set_idx] = True
         return out_value
 
@@ -280,9 +276,7 @@ class SprytileSceneSettings(bpy.types.PropertyGroup):
         self.set_align_toggle(value, "bottom")
 
     def get_align_toggle(self, row):
-        if "paint_align" not in self.keys():
-            self["paint_align"] = 5
-        align = self["paint_align"]
+        align = self.get("paint_align", 5)
         if row == 'top':
             return align == 1, align == 2, align == 3
         if row == 'middle':
@@ -404,9 +398,7 @@ class SprytileSceneSettings(bpy.types.PropertyGroup):
             bpy.ops.sprytile.reload_auto('INVOKE_REGION_WIN')
 
     def get_reload(self):
-        if "auto_reload" not in self.keys():
-            self["auto_reload"] = False
-        return self["auto_reload"]
+        return self.get("auto_reload", False)
 
     auto_reload: bpy.props.BoolProperty(
         name="Auto",
@@ -500,12 +492,7 @@ class SprytileMaterialGridSettings(bpy.types.PropertyGroup):
         self["padding"] = value
 
     def get_padding(self):
-        if "padding" not in self.keys():
-            try:
-                self["padding"] = (0, 0)
-            except:
-                return (0, 0)
-        return self["padding"]
+        return self.get("padding", (0, 0))
 
     padding : IntVectorProperty(
         name="Padding",
@@ -561,17 +548,11 @@ class SprytileMaterialGridSettings(bpy.types.PropertyGroup):
 
 class SprytileMaterialData(bpy.types.PropertyGroup):
 
-    def expanded_default(self):
-        if 'is_expanded' not in self.keys():
-            self['is_expanded'] = True
-
     def get_expanded(self):
-        self.expanded_default()
-        return self['is_expanded']
+        return self.get('is_expanded', True)
 
     def set_expanded(self, value):
-        self.expanded_default()
-        do_rebuild = self['is_expanded'] is not value
+        do_rebuild = self.get('is_expanded', True) is not value
         self['is_expanded'] = value
         if do_rebuild:
             bpy.ops.sprytile.build_grid_list()
@@ -636,9 +617,7 @@ class SprytileGridDisplay(bpy.types.PropertyGroup):
 
 class SprytileGridList(bpy.types.PropertyGroup):
     def get_idx(self):
-        if "idx" not in self.keys():
-            self["idx"] = 0
-        return self["idx"]
+        return self.get("idx", 0)
 
     def set_idx(self, value):
         # If the selected index is a material entry

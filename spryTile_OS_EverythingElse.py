@@ -14,68 +14,65 @@ from sprytile_tools.tool_build import ToolBuild
 from sprytile_tools.tool_paint import ToolPaint
 
 import sprytile_preview
-import bgl
-# Shaders
-flat_vertex_shader = '''
-    uniform mat4 u_modelViewProjectionMatrix;
+# Flat shader (modern GPUShaderCreateInfo API — required for Vulkan backend in Blender 4.5+)
+# o_color is a varying declared via GPUStageInterfaceInfo, NOT a global in each source —
+# otherwise vertex and fragment stages get separate uninitialized locals and everything draws black.
+flat_shader_info = gpu.types.GPUShaderCreateInfo()
+flat_shader_info.vertex_in(0, 'VEC2', "i_position")
+flat_shader_info.vertex_in(1, 'VEC4', "i_color")
+flat_shader_info.push_constant('MAT4', "u_modelViewProjectionMatrix")
+flat_shader_info.fragment_out(0, 'VEC4', 'frag_color')
 
-    in vec2 i_position;
-    in vec4 i_color;
+flat_interface = gpu.types.GPUStageInterfaceInfo("flat_interface")
+flat_interface.smooth('VEC4', "o_color")
+flat_shader_info.vertex_out(flat_interface)
 
-    out vec4 o_color;
+flat_shader_info.vertex_source('''
+void main()
+{
+    o_color = i_color;
+    gl_Position = u_modelViewProjectionMatrix * vec4(i_position, 0.0, 1.0);
+}
+''')
+flat_shader_info.fragment_source('''
+void main()
+{
+    frag_color = o_color;
+}
+''')
+flat_shader = gpu.shader.create_from_info(flat_shader_info)
 
-    void main()
-    {
-        o_color = i_color;
-        gl_Position = u_modelViewProjectionMatrix * vec4(i_position, 0.0, 1.0);
-    }
-'''
+# Image shader
+image_shader_info = gpu.types.GPUShaderCreateInfo()
+image_shader_info.vertex_in(0, 'VEC2', "i_position")
+image_shader_info.vertex_in(1, 'VEC4', "i_color")
+image_shader_info.vertex_in(2, 'VEC2', "i_uv")
+image_shader_info.sampler(0, 'FLOAT_2D', "u_image")
+image_shader_info.push_constant('MAT4', "u_modelViewProjectionMatrix")
+image_shader_info.push_constant('FLOAT', "u_correct")
+image_shader_info.fragment_out(0, 'VEC4', 'frag_color')
 
-flat_fragment_shader = '''
-    in vec4 o_color;
-    out vec4 frag_color;
+image_interface = gpu.types.GPUStageInterfaceInfo("image_interface")
+image_interface.smooth('VEC2', "o_uv")
+image_interface.smooth('VEC4', "o_color")
+image_shader_info.vertex_out(image_interface)
 
-    void main()
-    {
-        frag_color = o_color;
-    }
-'''
-
-image_vertex_shader = '''
-    uniform mat4 u_modelViewProjectionMatrix;
-
-    in vec2 i_position;
-    in vec4 i_color;
-    in vec2 i_uv;
-
-    out vec2 o_uv;
-    out vec4 o_color;
-
-    void main()
-    {
-        o_uv = i_uv;
-        o_color = i_color;
-        gl_Position = u_modelViewProjectionMatrix * vec4(i_position, 0.0, 1.0);
-    }
-'''
-
-image_fragment_shader = '''
-    uniform sampler2D u_image;
-    uniform float u_correct;
-
-    in vec2 o_uv;
-    in vec4 o_color;
-    out vec4 frag_color;
-
-    void main()
-    {
-        vec4 col = texture(u_image, o_uv) * o_color;
-        frag_color = pow(col, vec4(u_correct));
-    }
-'''
-
-flat_shader = gpu.types.GPUShader(flat_vertex_shader, flat_fragment_shader)
-image_shader = gpu.types.GPUShader(image_vertex_shader, image_fragment_shader)
+image_shader_info.vertex_source('''
+void main()
+{
+    o_uv = i_uv;
+    o_color = i_color;
+    gl_Position = u_modelViewProjectionMatrix * vec4(i_position, 0.0, 1.0);
+}
+''')
+image_shader_info.fragment_source('''
+void main()
+{
+    vec4 col = texture(u_image, o_uv) * o_color;
+    frag_color = pow(col, vec4(u_correct));
+}
+''')
+image_shader = gpu.shader.create_from_info(image_shader_info)
 
 
 
@@ -657,48 +654,39 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         projection_mat = sprytile_utils.get_ortho2D_matrix(0, tex_size[0], 0, tex_size[1])
 
         offscreen.bind()
-        fb = gpu.state.active_framebuffer_get() #bgl.glClearColor(0, 0, 0, 0.5)
-        fb.clear(color=(0.0, 0.0, 0.0, 0.0))    #bgl.glClear(bgl.GL_COLOR_BUFFER_BIT)
+        fb = gpu.state.active_framebuffer_get()
+        fb.clear(color=(0.0, 0.0, 0.0, 0.0))
 
         shader = gpu.shader.from_builtin('IMAGE')
         batch = batch_for_shader(
-        shader, 'TRI_FAN',
-        {
-            "pos": ((x, y), (tex_size[0], y), (x, tex_size[1]), (tex_size[0], tex_size[1])),
-            "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1)),
-        },
-    )
+            shader, 'TRI_FAN',
+            {
+                "pos": ((x, y), (tex_size[0], y), (x, tex_size[1]), (tex_size[0], tex_size[1])),
+                "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1)),
+            },
+        )
 
-        gpu.state.depth_test_set("NONE")         #bgl.glDisable(bgl.GL_DEPTH_TEST)
-        gpu.state.blend_set('ALPHA')            #bgl.glEnable(bgl.GL_BLEND)
+        gpu.state.depth_test_set("NONE")
+        gpu.state.blend_set('ALPHA')
 
         target_img = bpy.data.images[bpy.data.images.find(target_img)]
         texture = gpu.texture.from_image(target_img)
-       
-        #target_img.gl_load()
-        #bgl.glActiveTexture(bgl.GL_TEXTURE0)
-        #bgl.glBindTexture(bgl.GL_TEXTURE_2D, target_img.bindcode)
+
         shader.uniform_sampler("image", texture)
         batch.draw(shader)
 
-        # We need to backup and restore the MAG_FILTER to avoid messing up the Blender viewport
-        #old_mag_filter = bgl.Buffer(bgl.GL_INT, 1)
-        #bgl.glGetTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, old_mag_filter)
-        #bgl.glTexParameteri(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, bgl.GL_NEAREST)
-        #bgl.glEnable(bgl.GL_TEXTURE_2D)
         quad_pos = ((x, y), (tex_size[0], y), (x, tex_size[1]), (tex_size[0], tex_size[1]))
-        
+
         # Blender > 2.83 expects sRGB
         gamma_correct = bpy.app.version < (2, 83, 0)
         VIEW3D_OP_SprytileGui.draw_full_tex_quad(quad_pos, projection_mat, 0, gamma_correct)
-        #bgl.glTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, old_mag_filter)
 
         # Translate the gl context by grid matrix
         grid_matrix = sprytile_utils.get_grid_matrix(VIEW3D_OP_SprytileGui.loaded_grid)
         matrix_vals = [(grid_matrix[i][0], grid_matrix[i][1], grid_matrix[i][2], grid_matrix[i][3]) for i in range(4)]
         mvp_mat = projection_mat @ Matrix(matrix_vals)
 
-        gpu.state.blend_set('NONE') #bgl.glDisable(bgl.GL_TEXTURE_2D)
+        gpu.state.blend_set('NONE')
 
         # Get data for drawing additional overlays
         grid_size = VIEW3D_OP_SprytileGui.loaded_grid.grid
@@ -709,7 +697,7 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         is_use_mouse = context.scene.sprytile_ui.use_mouse
         is_selecting = VIEW3D_OP_SprytileGui.is_selecting
 
-        gpu.state.line_width_set(1)  #bgl.glLineWidth(1)
+        gpu.state.line_width_set(1)
 
         # Draw box for currently selected tile(s)
         # Pixel grid selection is drawn in draw_tile_select_ui
@@ -829,7 +817,7 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
 
         plane_col = sprytile_data.axis_plane_color
         color = (plane_col[0], plane_col[1], plane_col[2], 1)
-        gpu.state.line_width_set(2)    #bgl.glLineWidth(2)
+        gpu.state.line_width_set(2)
 
         for x in range(grid_min[0] + 1, grid_max[0]):
             draw_start = cursor_loc + (paint_right_vector * x) + (paint_up_vector * grid_min[1])
@@ -878,7 +866,7 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         matrix_vals = [(calc_matrix[i][0], calc_matrix[i][1], calc_matrix[i][2], calc_matrix[i][3]) for i in range(4)]
         grid_mat = mvp_mat @ Matrix(matrix_vals)
         
-        gpu.state.line_width_set(1)    #bgl.glLineWidth(1)
+        gpu.state.line_width_set(1)
 
         # Draw tileset grid, if not pixel size and show extra is on
         if show_extra and is_pixel is False:
@@ -996,31 +984,10 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         # Draw work plane
         VIEW3D_OP_SprytileGui.draw_work_plane(projection_mat, grid_size, sprytile_data, cursor_loc, region, rv3d, middle_btn)
 
-        # Setup GL for drawing the offscreen texture
-        #bgl.glActiveTexture(bgl.GL_TEXTURE0)
-        #bgl.glBindTexture(bgl.GL_TEXTURE_2D, VIEW3D_OP_SprytileGui.texture)
-
-        # Backup texture settings
-        old_mag_filter = bgl.Buffer(bgl.GL_INT, 1)
-        #bgl.glGetTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, old_mag_filter)
-
-        old_wrap_S = bgl.Buffer(bgl.GL_INT, 1)
-        old_wrap_T = bgl.Buffer(bgl.GL_INT, 1)
-
-        #bgl.glGetTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_S, old_wrap_S)
-        #bgl.glGetTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_T, old_wrap_T)
-
         width, height = grid_size
         pixels = width * height * array.array('f', [0.1, 0.2, 0.1, 1.0])
         pixels = gpu.types.Buffer('FLOAT', width * height * 4, pixels)
         texture = gpu.types.GPUTexture((width, height), format='RGBA16F', data=pixels)
-
-        # Set texture filter
-        #bgl.glTexParameteri(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, bgl.GL_NEAREST)
-        #bgl.glTexParameteri(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_S, bgl.GL_REPEAT)
-        #bgl.glTexParameteri(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_T, bgl.GL_REPEAT)
-       # bgl.glEnable(bgl.GL_TEXTURE_2D)
-        #bgl.glEnable(bgl.GL_BLEND)
 
         # Draw the preview tile
         if middle_btn is False:
@@ -1029,23 +996,11 @@ class VIEW3D_OP_SprytileGui(bpy.types.Operator):
         # Calculate actual view size
         view_size = int(view_max.x - view_min.x), int(view_max.y - view_min.y)
 
-        # Save the original scissor box, and then set new scissor setting
-        #scissor_box = bgl.Buffer(bgl.GL_INT, [4])
-        #bgl.glGetIntegerv(bgl.GL_SCISSOR_BOX, scissor_box)
-        #bgl.glScissor(int(view_min.x) + scissor_box[0] - 1, int(view_min.y) + scissor_box[1] - 1, view_size[0] + 1, view_size[1] + 1)
-        #bgl.glEnable(bgl.GL_SCISSOR_TEST)
-
         # Draw the tile select UI
         VIEW3D_OP_SprytileGui.draw_tile_select_ui(projection_mat, view_min, view_max, view_size, VIEW3D_OP_SprytileGui.tex_size,
                                     grid_size, tile_sel, padding, margin, show_extra, is_pixel)
 
-        # restore opengl defaults
-       # bgl.glScissor(scissor_box[0], scissor_box[1], scissor_box[2], scissor_box[3])
-        #bgl.glDisable(bgl.GL_SCISSOR_TEST)
-        gpu.state.line_width_set(1)# bgl.glLineWidth(1)
-        #bgl.glTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_MAG_FILTER, old_mag_filter)
-        #bgl.glTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_S, old_wrap_S)
-        #bgl.glTexParameteriv(bgl.GL_TEXTURE_2D, bgl.GL_TEXTURE_WRAP_T, old_wrap_T)
+        gpu.state.line_width_set(1)
 
         # Draw label
         font_id = 0
